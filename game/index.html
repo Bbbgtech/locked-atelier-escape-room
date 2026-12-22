@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Locked Atelier — an escape room</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Georgia, 'Times New Roman', serif; background: #f3e9d2; color: #3a2a18;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+  header { width: min(1180px, 98vw); display: flex; justify-content: space-between; align-items: center;
+           padding: 10px 6px 6px; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: clamp(22px, 3.4vw, 36px); letter-spacing: .04em; color: #6b3410; }
+  h1 .sub { display: block; font-size: 13px; letter-spacing: .28em; text-transform: uppercase; color: #a06a2c; }
+  .hud { display: flex; gap: 8px; align-items: center; font-family: Verdana, sans-serif; font-size: 14px; }
+  .hud .chip { background: #fff8e7; border: 2px solid #d9b878; border-radius: 10px; padding: 6px 12px; font-weight: bold; }
+  button.act { font-family: Verdana, sans-serif; font-weight: bold; font-size: 14px; cursor: pointer;
+    background: #2e7d5b; color: #fff; border: 2px solid #1f5c41; border-radius: 10px; padding: 7px 14px; }
+  button.act:hover { background: #37976e; }
+  button.act.alt { background: #b3541e; border-color: #8a3f14; }
+  #stage { position: relative; width: min(1180px, 98vw); }
+  svg#room { width: 100%; height: auto; display: block; border: 4px solid #8a5a24; border-radius: 14px;
+             box-shadow: 0 10px 30px rgba(90,55,10,.35); background: #f7ecd0; }
+  .hot { cursor: pointer; }
+  .hot:hover .glow { opacity: .35; }
+  .glow { opacity: 0; transition: opacity .15s; pointer-events: none; }
+  #msg { width: min(1180px, 98vw); min-height: 52px; margin-top: 10px; background: #fff8e7;
+         border: 2px solid #d9b878; border-radius: 12px; padding: 10px 16px; font-size: 18px; line-height: 1.35; }
+  #msg b { color: #b3541e; }
+  #invbar { width: min(1180px, 98vw); margin: 10px 0 16px; display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+  #invlabel { font-family: Verdana, sans-serif; font-weight: bold; font-size: 13px; letter-spacing: .18em;
+              text-transform: uppercase; color: #8a5a24; align-self: center; }
+  .slot { width: 92px; min-height: 84px; background: #fffdf4; border: 3px dashed #d9b878; border-radius: 12px;
+          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+          font-family: Verdana, sans-serif; font-size: 12px; font-weight: bold; color: #6b4a1e; text-align: center; padding: 4px; }
+  .slot.filled { border-style: solid; cursor: pointer; }
+  .slot.sel { border-color: #2e7d5b; background: #e4f4ea; box-shadow: 0 0 0 3px #9fd4b8; }
+  .slot .ico { font-size: 34px; line-height: 1; }
+  .overlay { position: fixed; inset: 0; background: rgba(58,38,12,.55); display: none;
+             align-items: center; justify-content: center; z-index: 10; }
+  .overlay.open { display: flex; }
+  .panel { background: #fff8e7; border: 4px solid #8a5a24; border-radius: 18px; padding: 22px 26px;
+           width: min(420px, 92vw); text-align: center; box-shadow: 0 18px 50px rgba(0,0,0,.4); }
+  .panel h2 { color: #6b3410; margin-bottom: 8px; font-size: 26px; }
+  .panel p { font-size: 17px; line-height: 1.45; margin-bottom: 12px; }
+  #padDisplay { font-family: 'Courier New', monospace; font-size: 40px; font-weight: bold; letter-spacing: .35em;
+    background: #22301f; color: #b8ffb0; border-radius: 10px; padding: 8px 0 8px 14px; margin: 10px 0 14px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .pad button { font-family: Verdana, sans-serif; font-size: 26px; font-weight: bold; padding: 14px 0; cursor: pointer;
+    background: #fdf3da; border: 3px solid #c99b4e; border-radius: 12px; color: #5c3a10; }
+  .pad button:hover { background: #ffe9b8; }
+  .pad button.ok { background: #2e7d5b; color: #fff; border-color: #1f5c41; }
+  .pad button.clr { background: #b3541e; color: #fff; border-color: #8a3f14; }
+  #winBanner { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; z-index: 5; }
+  #winBanner.open { display: flex; }
+  #winCard { background: rgba(255,248,231,.96); border: 5px solid #2e7d5b; border-radius: 20px;
+             padding: 28px 44px; text-align: center; box-shadow: 0 16px 44px rgba(0,0,0,.35); }
+  #winCard h2 { font-size: 44px; color: #1f5c41; }
+  #winCard p { font-size: 19px; margin: 8px 0 14px; }
+  footer { font-family: Verdana, sans-serif; font-size: 12px; color: #8a6a3a; padding-bottom: 14px; text-align: center; }
+  @keyframes sway { 0%,100% { transform: rotate(-2deg);} 50% { transform: rotate(2deg);} }
+  .sway { transform-origin: 600px 40px; animation: sway 5s ease-in-out infinite; }
+  @keyframes sunspin { from { transform: rotate(0deg);} to { transform: rotate(360deg);} }
+  .rays { transform-origin: 168px 150px; animation: sunspin 60s linear infinite; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="sub">An escape room in one frame</span>The Locked Atelier</h1>
+  <div class="hud">
+    <span class="chip" id="timer">⏱ 00:00</span>
+    <span class="chip" id="locks">🔒 Locks left: 3</span>
+    <button class="act" id="hintBtn" type="button">💡 Hint</button>
+    <button class="act alt" id="soundBtn" type="button">🔊 Sound</button>
+    <button class="act alt" id="restartBtn" type="button">↺ Restart</button>
+  </div>
+</header>
+
+<div id="stage">
+<svg id="room" viewBox="0 0 1200 700" role="img" aria-label="A sunlit painter's atelier with three locks">
+  <rect x="0" y="0" width="1200" height="520" fill="#f7ecd0"/>
+  <rect x="0" y="520" width="1200" height="180" fill="#c98d4e"/>
+  <g stroke="#b57a3c" stroke-width="3"><path d="M0 565H1200M0 615H1200M0 665H1200"/></g>
+  <rect x="0" y="508" width="1200" height="14" fill="#a06a2c"/>
+
+  <g>
+    <rect x="60" y="60" width="220" height="280" rx="10" fill="#bfe6f5" stroke="#8a5a24" stroke-width="10"/>
+    <g class="rays" stroke="#f5b921" stroke-width="7" stroke-linecap="round">
+      <path d="M168 84v-26M168 216v26M102 150H76M234 150h26M121 103l-18-18M215 197l18 18M215 103l18-18M121 197l-18 18"/>
+    </g>
+    <circle cx="168" cy="150" r="40" fill="#ffd94d" stroke="#f5b921" stroke-width="6"/>
+    <path d="M60 300 Q140 250 200 292 T280 288 V340 H60 Z" fill="#7fbf6a"/>
+    <path d="M170 60 V340 M60 200 H280" stroke="#8a5a24" stroke-width="8"/>
+    <path d="M40 40 h260 l-14 34 H54 Z" fill="#c0392b"/>
+    <text x="170" y="378" text-anchor="middle" font-family="Verdana" font-size="17" font-weight="bold" fill="#8a5a24">the morning window</text>
+  </g>
+
+  <g class="hot" id="hotClock">
+    <circle class="glow" cx="420" cy="150" r="86" fill="#ffd94d"/>
+    <circle cx="420" cy="150" r="72" fill="#fffdf4" stroke="#6b3410" stroke-width="10"/>
+    <g font-family="Verdana" font-size="24" font-weight="bold" fill="#3a2a18" text-anchor="middle">
+      <text x="420" y="102">12</text><text x="474" y="158">3</text>
+      <text x="420" y="216">6</text><text x="366" y="158">9</text>
+    </g>
+    <path d="M420 150 L392 178" stroke="#3a2a18" stroke-width="10" stroke-linecap="round"/>
+    <path d="M420 150 L386 116" stroke="#b3541e" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="420" cy="150" r="9" fill="#b3541e"/>
+    <text x="420" y="252" text-anchor="middle" font-family="Verdana" font-size="17" font-weight="bold" fill="#8a5a24">the atelier clock</text>
+  </g>
+
+  <g class="hot" id="hotPainting">
+    <rect class="glow" x="540" y="66" width="220" height="180" rx="14" fill="#ffd94d"/>
+    <g id="paintingArt">
+      <rect x="552" y="78" width="196" height="156" fill="#f9e2ae" stroke="#8a5a24" stroke-width="12"/>
+      <circle cx="612" cy="128" r="26" fill="#f5b921"/>
+      <path d="M564 222 L640 140 L692 196 L716 168 L736 222 Z" fill="#2e7d5b"/>
+      <path d="M564 222 Q650 196 736 222" stroke="#3a7ca5" stroke-width="10" fill="none"/>
+    </g>
+    <g id="paintingSecret" style="display:none">
+      <rect x="552" y="78" width="196" height="156" fill="#e8d9b8" stroke="#8a5a24" stroke-width="12"/>
+      <text x="650" y="140" text-anchor="middle" font-family="Georgia" font-size="25" font-style="italic" fill="#6b3410">time is</text>
+      <text x="650" y="172" text-anchor="middle" font-family="Georgia" font-size="25" font-style="italic" fill="#6b3410">the combination</text>
+      <path d="M612 200 H566 M566 200 l20 -12 M566 200 l20 12" stroke="#b3541e" stroke-width="7" fill="none" stroke-linecap="round"/>
+    </g>
+    <text x="650" y="272" text-anchor="middle" font-family="Verdana" font-size="17" font-weight="bold" fill="#8a5a24">a landscape painting</text>
+  </g>
+
+  <g class="sway">
+    <path d="M600 0 V64" stroke="#6b3410" stroke-width="5"/>
+    <path d="M556 108 L600 58 L644 108 Z" fill="#2e7d5b"/>
+    <circle cx="600" cy="116" r="15" fill="#ffd94d"/>
+  </g>
+
+  <g class="hot" id="hotShelf">
+    <rect class="glow" x="60" y="404" width="230" height="150" rx="12" fill="#ffd94d"/>
+    <rect x="72" y="416" width="206" height="128" fill="#8a5a24"/>
+    <rect x="84" y="428" width="182" height="104" fill="#f3e2bc"/>
+    <g>
+      <rect x="94" y="446" width="22" height="76" fill="#c0392b"/><rect x="120" y="438" width="20" height="84" fill="#2e7d5b"/>
+      <rect x="144" y="452" width="18" height="70" fill="#3a7ca5"/><rect x="166" y="442" width="22" height="80" fill="#f5b921"/>
+      <rect x="192" y="456" width="18" height="66" fill="#7d4a9e" transform="rotate(9 201 522)"/>
+      <path d="M232 522 v-34 M232 488 q-22 -20 -34 -8 M232 488 q20 -24 34 -12 M232 488 q0 -30 12 -38" stroke="#2e7d5b" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <path d="M214 522 h36 l-5 -22 h-26 Z" fill="#b3541e"/>
+    </g>
+    <text x="175" y="572" text-anchor="middle" font-family="Verdana" font-size="17" font-weight="bold" fill="#5c3a10">bookshelf</text>
+  </g>
+
+  <g class="hot" id="hotRug">
+    <ellipse class="glow" cx="600" cy="622" rx="300" ry="62" fill="#ffd94d"/>
+    <g id="rugFlat">
+      <ellipse cx="600" cy="622" rx="290" ry="56" fill="#c0392b"/>
+      <ellipse cx="600" cy="622" rx="248" ry="42" fill="#e67e22"/>
+      <ellipse cx="600" cy="622" rx="200" ry="30" fill="#f5c56b"/>
+      <g fill="#fff3d6"><circle cx="440" cy="622" r="8"/><circle cx="520" cy="622" r="8"/><circle cx="600" cy="622" r="8"/><circle cx="680" cy="622" r="8"/><circle cx="760" cy="622" r="8"/></g>
+    </g>
+    <g id="rugLifted" style="display:none">
+      <ellipse cx="600" cy="630" rx="290" ry="50" fill="#a93226"/>
+      <path d="M330 622 Q600 520 870 622 Q600 668 330 622Z" fill="#e67e22"/>
+      <text x="600" y="612" text-anchor="middle" font-size="40">🗝️</text>
+    </g>
+    <text x="600" y="694" text-anchor="middle" font-family="Verdana" font-size="17" font-weight="bold" fill="#5c3a10">a thick red rug</text>
+  </g>
+
+  <g class="hot" id="hotDesk">
+    <rect class="glow" x="352" y="392" width="300" height="168" rx="12" fill="#ffd94d"/>
+    <rect x="364" y="404" width="276" height="26" rx="6" fill="#8a5a24"/>
+    <rect x="380" y="430" width="26" height="118" fill="#6b421a"/><rect x="598" y="430" width="26" height="118" fill="#6b421a"/>
+    <rect x="420" y="430" width="164" height="74" rx="8" fill="#a06a2c" stroke="#6b421a" stroke-width="5"/>
+    <g id="drawerClosed">
+      <circle cx="502" cy="467" r="17" fill="#f5c56b" stroke="#6b421a" stroke-width="5"/>
+      <circle cx="502" cy="462" r="6" fill="#3a2a18"/><rect x="498" y="462" width="8" height="14" fill="#3a2a18"/>
+      <text x="502" y="528" text-anchor="middle" font-family="Verdana" font-size="16" font-weight="bold" fill="#5c3a10">🔒 locked drawer</text>
+    </g>
+    <g id="drawerOpen" style="display:none">
+      <rect x="420" y="430" width="164" height="74" rx="8" fill="#5c3a10"/>
+      <text x="470" y="482" text-anchor="middle" font-size="38">🪛</text>
+      <text x="536" y="482" text-anchor="middle" font-size="38">📜</text>
+      <text x="502" y="528" text-anchor="middle" font-family="Verdana" font-size="16" font-weight="bold" fill="#2e7d5b">drawer open</text>
+    </g>
+    <rect x="392" y="368" width="52" height="38" rx="4" fill="#fffdf4" stroke="#c99b4e" stroke-width="3"/>
+    <path d="M400 396 Q418 372 436 394" stroke="#3a7ca5" stroke-width="5" fill="none"/>
+    <circle cx="596" cy="384" r="20" fill="#c0392b"/><circle cx="596" cy="384" r="11" fill="#e67e22"/>
+  </g>
+
+  <g class="hot" id="hotSafe">
+    <rect class="glow" x="692" y="380" width="190" height="180" rx="14" fill="#ffd94d"/>
+    <rect x="704" y="392" width="166" height="156" rx="14" fill="#4a5a52" stroke="#2c3831" stroke-width="7"/>
+    <g id="safeClosed">
+      <rect x="726" y="414" width="70" height="44" rx="8" fill="#22301f"/>
+      <text x="761" y="446" text-anchor="middle" font-family="Courier New" font-size="26" font-weight="bold" fill="#b8ffb0">•••</text>
+      <g fill="#f5c56b">
+        <circle cx="738" cy="482" r="9"/><circle cx="761" cy="482" r="9"/><circle cx="784" cy="482" r="9"/>
+        <circle cx="738" cy="508" r="9"/><circle cx="761" cy="508" r="9"/><circle cx="784" cy="508" r="9"/>
+      </g>
+      <circle cx="834" cy="470" r="24" fill="none" stroke="#f5c56b" stroke-width="8"/>
+      <path d="M834 446v48M810 470h48" stroke="#f5c56b" stroke-width="7"/>
+      <text x="787" y="578" text-anchor="middle" font-family="Verdana" font-size="16" font-weight="bold" fill="#5c3a10">🔒 keypad safe</text>
+    </g>
+    <g id="safeOpen" style="display:none">
+      <rect x="720" y="408" width="134" height="124" rx="10" fill="#1e2a24"/>
+      <text x="787" y="486" text-anchor="middle" font-size="52">🔑</text>
+      <text x="787" y="578" text-anchor="middle" font-family="Verdana" font-size="16" font-weight="bold" fill="#2e7d5b">safe open</text>
+    </g>
+  </g>
+
+  <g class="hot" id="hotDoor">
+    <rect class="glow" x="916" y="96" width="238" height="462" rx="16" fill="#ffd94d"/>
+    <rect x="928" y="108" width="214" height="438" rx="10" fill="#7a4a1e"/>
+    <g id="doorClosed">
+      <rect x="946" y="126" width="178" height="402" rx="8" fill="#2e7d5b"/>
+      <rect x="970" y="152" width="130" height="150" rx="8" fill="#37976e" stroke="#1f5c41" stroke-width="6"/>
+      <rect x="970" y="330" width="130" height="150" rx="8" fill="#37976e" stroke="#1f5c41" stroke-width="6"/>
+      <circle cx="1082" cy="322" r="17" fill="#f5c56b" stroke="#8a5a24" stroke-width="5"/>
+      <circle cx="1082" cy="362" r="15" fill="#f5c56b" stroke="#8a5a24" stroke-width="5"/>
+      <circle cx="1082" cy="357" r="5" fill="#3a2a18"/><rect x="1079" y="357" width="6" height="12" fill="#3a2a18"/>
+      <text x="1035" y="580" text-anchor="middle" font-family="Verdana" font-size="17" font-weight="bold" fill="#5c3a10">🔒 the way out</text>
+    </g>
+    <g id="doorOpen" style="display:none">
+      <rect x="946" y="126" width="178" height="402" rx="8" fill="#cdeffd"/>
+      <circle cx="1076" cy="196" r="34" fill="#ffd94d"/>
+      <path d="M946 528 L1035 380 L1124 528 Z" fill="#7fbf6a"/>
+      <path d="M946 126 L884 176 V528 H946 Z" fill="#37976e" stroke="#1f5c41" stroke-width="6"/>
+      <text x="1035" y="580" text-anchor="middle" font-family="Verdana" font-size="17" font-weight="bold" fill="#2e7d5b">open sky!</text>
+    </g>
+  </g>
+
+  <g class="hot" id="hotCat">
+    <ellipse class="glow" cx="150" cy="640" rx="96" ry="46" fill="#ffd94d"/>
+    <rect x="96" y="640" width="108" height="16" rx="6" fill="#8a5a24"/>
+    <path d="M108 656 v34 M192 656 v34" stroke="#6b421a" stroke-width="10"/>
+    <ellipse cx="150" cy="624" rx="62" ry="26" fill="#e8913a"/>
+    <circle cx="196" cy="606" r="24" fill="#e8913a"/>
+    <path d="M182 588 l-4 -18 l16 10 M206 586 l6 -17 l12 14" fill="#e8913a"/>
+    <path d="M186 606 q6 5 12 0 M204 606 q6 5 12 0" stroke="#3a2a18" stroke-width="3" fill="none"/>
+    <path d="M92 618 q-30 4 -34 -22" stroke="#e8913a" stroke-width="11" fill="none" stroke-linecap="round"/>
+    <text x="228" y="576" font-family="Georgia" font-size="26" font-style="italic" fill="#8a5a24">z z z</text>
+  </g>
+</svg>
+<div id="winBanner"><div id="winCard">
+  <h2>🎉 You escaped!</h2>
+  <p id="winText">The atelier door swings open onto the morning.</p>
+  <button class="act" id="againBtn" type="button">Play again</button>
+</div></div>
+</div>
+
+<div id="msg">You wake on the atelier floor. Sunlight, paint smells, a sleeping cat — and <b>three locks</b> between you and the morning. Click around the room. Start anywhere.</div>
+
+<div id="invbar">
+  <span id="invlabel">🎒 Inventory</span>
+  <div class="slot" id="slot0"><span class="ico">·</span>empty</div>
+  <div class="slot" id="slot1"><span class="ico">·</span>empty</div>
+  <div class="slot" id="slot2"><span class="ico">·</span>empty</div>
+  <div class="slot" id="slot3"><span class="ico">·</span>empty</div>
+</div>
+
+<div class="overlay" id="padOverlay"><div class="panel">
+  <h2>🔢 Keypad safe</h2>
+  <p>Three digits. The painter loved one particular moment of the day…</p>
+  <div id="padDisplay">___</div>
+  <div class="pad" id="pad"></div>
+  <p style="margin-top:12px"><button class="act alt" id="padClose" type="button">Step back (Esc)</button></p>
+</div></div>
+
+<div class="overlay" id="noteOverlay"><div class="panel">
+  <h2>📜 The painter's note</h2>
+  <p><i>“If I lock myself in again: the spare key sleeps under the rug.
+  The safe opens at the hour I always stop for coffee — look up, it is
+  written on the wall. The silver key inside is for the door.
+  And mind the cat.”</i></p>
+  <button class="act" id="noteClose" type="button">Put it away</button>
+</div></div>
+
+<footer>Mouse: click the room, select an inventory item then click its target · Keyboard: digits type on the keypad, H = hint, R = restart, Esc = close · No network, everything in this one file.</footer>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const state = { inv: [], sel: null, rug: false, drawer: false, safe: false, door: false,
+                painting: false, t0: Date.now(), done: false, hints: 0 };
+const ITEMS = { brass: ['🗝️', 'Brass key'], driver: ['🪛', 'Screwdriver'],
+                note: ['📜', "Painter's note"], silver: ['🔑', 'Silver key'] };
+let audio = null, soundOn = true;
+function beep(f, d, type, g) {
+  if (!soundOn) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), v = audio.createGain();
+    o.type = type || 'sine'; o.frequency.value = f;
+    v.gain.setValueAtTime(g || .12, audio.currentTime);
+    v.gain.exponentialRampToValueAtTime(.001, audio.currentTime + (d || .15));
+    o.connect(v).connect(audio.destination); o.start(); o.stop(audio.currentTime + (d || .15));
+  } catch (e) { /* silent */ }
+}
+const snd = { click: () => beep(660, .07, 'triangle'),
+  found: () => { beep(880, .12); setTimeout(() => beep(1320, .18), 110); },
+  unlock: () => { beep(523, .12, 'square', .06); setTimeout(() => beep(784, .12, 'square', .06), 120);
+                  setTimeout(() => beep(1046, .25, 'square', .06), 240); },
+  bad: () => beep(180, .25, 'sawtooth', .07),
+  meow: () => { beep(740, .18, 'sine', .1); setTimeout(() => beep(560, .22, 'sine', .1), 150); } };
+function say(html) { $('msg').innerHTML = html; }
+function locksLeft() { return 3 - (state.drawer ? 1 : 0) - (state.safe ? 1 : 0) - (state.door ? 1 : 0); }
+function render() {
+  $('locks').textContent = locksLeft() ? '🔒 Locks left: ' + locksLeft() : '🔓 All locks open!';
+  $('rugFlat').style.display = state.rug ? 'none' : '';
+  $('rugLifted').style.display = state.rug ? '' : 'none';
+  $('drawerClosed').style.display = state.drawer ? 'none' : '';
+  $('drawerOpen').style.display = state.drawer ? '' : 'none';
+  $('safeClosed').style.display = state.safe ? 'none' : '';
+  $('safeOpen').style.display = state.safe ? '' : 'none';
+  $('doorClosed').style.display = state.door ? 'none' : '';
+  $('doorOpen').style.display = state.door ? '' : 'none';
+  $('paintingArt').style.display = state.painting ? 'none' : '';
+  $('paintingSecret').style.display = state.painting ? '' : 'none';
+  for (let i = 0; i < 4; i++) {
+    const s = $('slot' + i), it = state.inv[i];
+    if (it) { s.className = 'slot filled' + (state.sel === it ? ' sel' : '');
+      s.innerHTML = '<span class="ico">' + ITEMS[it][0] + '</span>' + ITEMS[it][1]; }
+    else { s.className = 'slot'; s.innerHTML = '<span class="ico">·</span>empty'; }
+  }
+}
+function give(it) { if (!state.inv.includes(it)) state.inv.push(it); render(); }
+function take(it) { state.inv = state.inv.filter(x => x !== it); if (state.sel === it) state.sel = null; render(); }
+for (let i = 0; i < 4; i++) $('slot' + i).addEventListener('click', () => {
+  const it = state.inv[i]; if (!it) return; snd.click();
+  if (it === 'note') { $('noteOverlay').classList.add('open'); return; }
+  state.sel = state.sel === it ? null : it; render();
+  say(state.sel ? 'Holding the <b>' + ITEMS[it][1].toLowerCase() + '</b>. Now click where to use it.'
+                : 'You put the ' + ITEMS[it][1].toLowerCase() + ' back in your pocket.');
+});
+$('hotRug').addEventListener('click', () => {
+  if (!state.rug) { state.rug = true; snd.found(); give('brass');
+    say('Under the rug: a <b>brass key</b> 🗝️, still warm from the sun. Into the inventory it goes.'); }
+  else { snd.click(); say('Just floorboards and old paint drips under the rug now.'); }
+  render();
+});
+$('hotDesk').addEventListener('click', () => {
+  if (state.drawer) { snd.click(); say('The drawer is open and empty. The screwdriver and note were the treasure.'); return; }
+  if (state.inv.includes('brass')) {
+    state.drawer = true; take('brass'); give('driver'); give('note'); snd.unlock();
+    say('<b>Click!</b> The brass key turns. Inside the drawer: a <b>screwdriver</b> 🪛 and a <b>note</b> 📜. Click the note in your inventory to read it.');
+  } else { snd.bad(); say('The drawer is <b>locked</b> 🔒. Its keyhole is small and brass-coloured. Where would a painter hide a spare key?'); }
+  render();
+});
+let padCode = '';
+function padRender() { $('padDisplay').textContent = (padCode + '___').slice(0, 3).split('').join(' '); }
+function padTry() {
+  if (padCode === '742') {
+    state.safe = true; $('padOverlay').classList.remove('open'); snd.unlock(); give('silver');
+    say('<b>7-4-2.</b> The safe sighs open. Inside, on green felt: the <b>silver key</b> 🔑. One lock left.');
+  } else { snd.bad(); padCode = ''; padRender();
+    say('The keypad buzzes red. Wrong moment of the day. <b>Look up</b> — the answer hangs on the wall.'); }
+  render();
+}
+const pad = $('pad');
+['1','2','3','4','5','6','7','8','9','C','0','⏎'].forEach(k => {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = k;
+  if (k === '⏎') b.className = 'ok'; if (k === 'C') b.className = 'clr';
+  b.addEventListener('click', () => padKey(k)); pad.appendChild(b);
+});
+function padKey(k) {
+  if (k === 'C') { padCode = ''; snd.click(); }
+  else if (k === '⏎') { if (padCode.length === 3) padTry(); else snd.bad(); return; }
+  else if (padCode.length < 3) { padCode += k; beep(500 + Number(k) * 40, .07, 'square', .05); }
+  padRender();
+}
+$('hotSafe').addEventListener('click', () => {
+  if (state.safe) { snd.click(); say('The safe stands open, felt empty. The silver key is yours already.'); return; }
+  padCode = ''; padRender(); $('padOverlay').classList.add('open'); snd.click();
+});
+$('padClose').addEventListener('click', () => $('padOverlay').classList.remove('open'));
+$('noteClose').addEventListener('click', () => $('noteOverlay').classList.remove('open'));
+$('hotClock').addEventListener('click', () => { snd.click();
+  say('The clock stopped at <b>7:42</b> — coffee time, every day, forever. Seven… four… two. That feels like a combination.'); });
+$('hotPainting').addEventListener('click', () => {
+  state.painting = !state.painting; snd.click(); render();
+  say(state.painting ? 'Behind the landscape, scratched in pencil: <i>“time is the combination”</i>, with an arrow pointing at the <b>clock</b>.'
+                     : 'The landscape hangs straight again. Hills, sun, a river. Innocent.');
+});
+$('hotShelf').addEventListener('click', () => { snd.click();
+  say('Art books, a fern, and a novel with a broken spine. Nothing hidden — the painter hid things in <b>plain sight</b>, not in books.'); });
+$('hotCat').addEventListener('click', () => { snd.meow();
+  say(state.done ? 'The cat stretches and follows you out. Obviously.'
+    : '“Mrrp.” The cat opens one eye, judges you, and goes back to sleep. It has seen this escape before.'); });
+$('hotDoor').addEventListener('click', () => {
+  if (state.door) return;
+  if (state.inv.includes('silver')) {
+    state.door = true; state.done = true; take('silver'); snd.unlock(); render();
+    const s = Math.floor((Date.now() - state.t0) / 1000);
+    $('winText').innerHTML = 'Out in <b>' + Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') +
+      's</b> with ' + state.hints + ' hint' + (state.hints === 1 ? '' : 's') +
+      '. The cat comes too. Coffee at 7:42, as always.';
+    setTimeout(() => $('winBanner').classList.add('open'), 350);
+    say('The silver key turns like it was oiled yesterday. <b>Morning!</b> 🌅');
+  } else { snd.bad();
+    say('Solid green door, <b>locked</b> 🔒, silver keyhole. The way out needs a silver key — painters keep such things in safes.'); }
+  render();
+});
+const HINTS = ['Something soft and red covers the floor. Lift it.',
+  'A brass key fits a brass-coloured keyhole. Try the desk drawer.',
+  'Read the note, then look at the wall clock. Its hands spell three digits.',
+  'Type the clock time on the safe keypad: hour, then minutes.',
+  'The silver key from the safe opens the green door. Go on, morning awaits.'];
+$('hintBtn').addEventListener('click', () => {
+  const step = !state.rug ? 0 : !state.drawer ? 1 : !state.safe ? (state.hints % 2 ? 3 : 2) : 4;
+  state.hints++; snd.click(); say('💡 ' + HINTS[step]);
+});
+$('soundBtn').addEventListener('click', e => { soundOn = !soundOn;
+  e.currentTarget.textContent = soundOn ? '🔊 Sound' : '🔇 Muted'; if (soundOn) snd.click(); });
+function restart() { Object.assign(state, { inv: [], sel: null, rug: false, drawer: false, safe: false,
+  door: false, painting: false, t0: Date.now(), done: false, hints: 0 });
+  $('winBanner').classList.remove('open'); render();
+  say('Back on the atelier floor. Three locks, one cat, same sunny morning. You know the way now.'); }
+$('restartBtn').addEventListener('click', restart);
+$('againBtn').addEventListener('click', restart);
+document.addEventListener('keydown', e => {
+  if ($('padOverlay').classList.contains('open')) {
+    if (/^[0-9]$/.test(e.key)) padKey(e.key);
+    else if (e.key === 'Enter') padKey('⏎');
+    else if (e.key === 'Backspace') padKey('C');
+    else if (e.key === 'Escape') $('padOverlay').classList.remove('open');
+    return;
+  }
+  if (e.key === 'Escape') $('noteOverlay').classList.remove('open');
+  else if (e.key === 'h' || e.key === 'H') $('hintBtn').click();
+  else if (e.key === 'r' || e.key === 'R') restart();
+});
+setInterval(() => { if (state.done) return;
+  const s = Math.floor((Date.now() - state.t0) / 1000);
+  $('timer').textContent = '⏱ ' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}, 500);
+const shot = new URLSearchParams(location.search).get('shot');
+if (shot === 'play') {
+  state.rug = true; state.drawer = true; state.painting = true;
+  state.inv = ['driver', 'note']; padCode = '74'; padRender();
+  $('padOverlay').classList.add('open');
+  say('The drawer gave up a <b>screwdriver</b> and a <b>note</b>. Behind the painting: <i>“time is the combination.”</i> The clock says <b>7:42</b>…');
+} else if (shot === 'end') {
+  state.rug = true; state.drawer = true; state.safe = true; state.door = true; state.done = true;
+  state.inv = ['driver', 'note'];
+  $('winText').innerHTML = 'Out in <b>2m 41s</b> with 0 hints. The cat comes too. Coffee at 7:42, as always.';
+  $('winBanner').classList.add('open');
+  say('The silver key turns like it was oiled yesterday. <b>Morning!</b> 🌅');
+}
+render();
+</script>
+</body>
+</html>
